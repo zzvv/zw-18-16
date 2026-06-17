@@ -105,7 +105,10 @@ import { ref, computed, onMounted } from 'vue'
 import { listDispatch, createDispatch, assignDispatch, startDispatch, completeDispatch } from '../api/dispatch.js'
 import { listVehicles } from '../api/vehicle.js'
 import { listDrivers } from '../api/driver.js'
+import { useDashboardStore } from '../stores/dashboard.js'
+import { ElMessage } from 'element-plus'
 
+const dashboardStore = useDashboardStore()
 const list = ref([])
 const availableVehicles = ref([])
 const drivers = ref([])
@@ -144,6 +147,13 @@ async function load() {
   drivers.value = await listDrivers()
 }
 
+async function refreshDashboard() {
+  try {
+    await dashboardStore.fetchDashboard(false)
+  } catch (err) {
+  }
+}
+
 function openCreate() {
   createForm.value = {}
   createVisible.value = true
@@ -152,6 +162,8 @@ async function submitCreate() {
   await createDispatch(createForm.value)
   createVisible.value = false
   await load()
+  await refreshDashboard()
+  ElMessage.success('调度单创建成功')
 }
 
 function openAssign(row) {
@@ -163,6 +175,8 @@ async function submitAssign() {
   await assignDispatch(currentAssignId.value, assignForm.value)
   assignVisible.value = false
   await load()
+  await refreshDashboard()
+  ElMessage.success('派车成功')
 }
 
 function openStart(row) {
@@ -174,6 +188,8 @@ async function submitStart() {
   await startDispatch(currentStartId.value, startForm.value)
   startVisible.value = false
   await load()
+  await refreshDashboard()
+  ElMessage.success('出车成功')
 }
 
 function openComplete(row) {
@@ -185,6 +201,8 @@ async function submitComplete() {
   await completeDispatch(currentCompleteId.value, completeForm.value)
   completeVisible.value = false
   await load()
+  await refreshDashboard()
+  ElMessage.success('还车成功')
 }
 
 onMounted(load)
