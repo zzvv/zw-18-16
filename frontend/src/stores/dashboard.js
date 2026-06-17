@@ -12,6 +12,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const loading = ref(false)
   const error = ref(null)
   const lastUpdated = ref(null)
+  const degraded = ref(false)
 
   const statCards = computed(() => {
     if (!stats.value) return []
@@ -34,6 +35,10 @@ export const useDashboardStore = defineStore('dashboard', () => {
     return diff > 2 * 60 * 1000
   })
 
+  const isDegraded = computed(() => {
+    return degraded.value
+  })
+
   async function fetchDashboard(showError = true) {
     loading.value = true
     try {
@@ -44,9 +49,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
       upcomingMaintenance.value = data.upcoming_maintenance || []
       recentDispatches.value = data.recent_dispatches || []
       error.value = null
+      degraded.value = false
       lastUpdated.value = Date.now()
       return data
     } catch (err) {
+      if (stats.value) {
+        degraded.value = true
+      }
       if (showError) {
         error.value = err.response?.data?.detail || '获取看板数据失败，请稍后重试'
       }
@@ -69,6 +78,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     loading.value = false
     error.value = null
     lastUpdated.value = null
+    degraded.value = false
   }
 
   return {
@@ -80,8 +90,10 @@ export const useDashboardStore = defineStore('dashboard', () => {
     loading,
     error,
     lastUpdated,
+    degraded,
     statCards,
     isDataStale,
+    isDegraded,
     fetchDashboard,
     clearError,
     $reset,

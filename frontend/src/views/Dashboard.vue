@@ -1,13 +1,17 @@
 <template>
-  <div class="dashboard">
+  <div class="dashboard" :class="{ 'dashboard--degraded': dashboardStore.isDegraded }">
     <div class="dashboard-header">
       <div class="header-left">
-        <el-tag :type="dashboardStore.isDataStale ? 'warning' : 'success'" size="small" class="status-tag">
+        <el-tag
+          :type="headerTagType"
+          size="small"
+          class="status-tag"
+        >
           <el-icon v-if="!dashboardStore.loading" style="margin-right: 4px;">
-            <component :is="dashboardStore.isDataStale ? 'Warning' : 'CircleCheck'" />
+            <component :is="headerTagIcon" />
           </el-icon>
           <el-icon v-else class="is-loading" style="margin-right: 4px;"><Loading /></el-icon>
-          {{ statusText }}
+          {{ headerTagText }}
         </el-tag>
         <span v-if="dashboardStore.lastUpdated" class="update-time">
           更新于 {{ formatUpdateTime(dashboardStore.lastUpdated) }}
@@ -22,13 +26,14 @@
 
     <el-alert
       v-if="dashboardStore.error && !dashboardStore.loading"
-      type="error"
+      :type="dashboardStore.isDegraded ? 'warning' : 'error'"
       show-icon
       :closable="false"
       class="error-alert"
     >
       <template #title>
-        <span>{{ dashboardStore.error }}</span>
+        <span v-if="dashboardStore.isDegraded">数据刷新失败，当前展示的指标可能已过期，请谨慎参考</span>
+        <span v-else>{{ dashboardStore.error }}</span>
         <el-button
           type="primary"
           link
@@ -42,35 +47,66 @@
     </el-alert>
 
     <el-row :gutter="16" v-loading="dashboardStore.loading && !dashboardStore.stats">
-      <el-col :span="6" v-for="(item, index) in displayStatCards" :key="item.label">
-        <el-card shadow="hover" class="stat-card" :class="{ 'stat-card-error': dashboardStore.error && !dashboardStore.stats }">
-          <div class="stat-value" :style="{ color: dashboardStore.error && !dashboardStore.stats ? '#909399' : item.color }">
-            <template v-if="dashboardStore.error && !dashboardStore.stats">--</template>
+      <el-col :span="6" v-for="item in displayStatCards" :key="item.label">
+        <el-card
+          shadow="hover"
+          class="stat-card"
+          :class="{
+            'stat-card--degraded': dashboardStore.isDegraded,
+            'stat-card--error': !dashboardStore.stats && dashboardStore.error
+          }"
+        >
+          <div class="stat-card__badge" v-if="dashboardStore.isDegraded">
+            <el-icon size="12"><Warning /></el-icon>
+            数据未更新
+          </div>
+          <div
+            class="stat-value"
+            :class="{ 'stat-value--degraded': dashboardStore.isDegraded }"
+            :style="{ color: resolveStatColor(item) }"
+          >
+            <template v-if="!dashboardStore.stats && dashboardStore.error">--</template>
             <template v-else>{{ item.value }}</template>
           </div>
-          <div class="stat-label">{{ item.label }}</div>
-          <div v-if="dashboardStore.error && !dashboardStore.stats" class="stat-error-tip">数据获取失败</div>
+          <div class="stat-label" :class="{ 'stat-label--degraded': dashboardStore.isDegraded }">
+            {{ item.label }}
+          </div>
         </el-card>
       </el-col>
     </el-row>
 
     <el-row :gutter="16" class="mt-16" v-loading="dashboardStore.loading && !dashboardStore.stats">
       <el-col :span="12">
-        <el-card title="近7日里程趋势">
-          <div ref="mileageChart" style="height: 280px;"></div>
+        <el-card title="近7日里程趋势" :class="{ 'section-card--degraded': dashboardStore.isDegraded }">
+          <div class="chart-wrapper">
+            <div v-if="dashboardStore.isDegraded" class="chart-degraded-overlay">
+              <el-icon size="16"><Warning /></el-icon>
+              <span>数据可能已过期</span>
+            </div>
+            <div ref="mileageChart" style="height: 280px;"></div>
+          </div>
         </el-card>
       </el-col>
       <el-col :span="12">
-        <el-card title="近6个月费用趋势">
-          <div ref="expenseChart" style="height: 280px;"></div>
+        <el-card title="近6个月费用趋势" :class="{ 'section-card--degraded': dashboardStore.isDegraded }">
+          <div class="chart-wrapper">
+            <div v-if="dashboardStore.isDegraded" class="chart-degraded-overlay">
+              <el-icon size="16"><Warning /></el-icon>
+              <span>数据可能已过期</span>
+            </div>
+            <div ref="expenseChart" style="height: 280px;"></div>
+          </div>
         </el-card>
       </el-col>
     </el-row>
 
     <el-row :gutter="16" class="mt-16" v-loading="dashboardStore.loading && !dashboardStore.stats">
       <el-col :span="12">
-        <el-card>
-          <template #header>近期维保提醒</template>
+        <el-card :class="{ 'section-card--degraded': dashboardStore.isDegraded }">
+          <template #header>
+            <span>近期维保提醒</span>
+            <el-tag v-if="dashboardStore.isDegraded" type="warning" size="small" style="margin-left: 8px;">数据未更新</el-tag>
+          </template>
           <el-table :data="dashboardStore.upcomingMaintenance" size="small" empty-text="暂无维保提醒">
             <el-table-column prop="vehicle.plate_no" label="车牌" width="120" />
             <el-table-column prop="maintenance_type" label="类型" />
@@ -88,8 +124,11 @@
         </el-card>
       </el-col>
       <el-col :span="12">
-        <el-card>
-          <template #header>最近调度单</template>
+        <el-card :class="{ 'section-card--degraded': dashboardStore.isDegraded }">
+          <template #header>
+            <span>最近调度单</span>
+            <el-tag v-if="dashboardStore.isDegraded" type="warning" size="small" style="margin-left: 8px;">数据未更新</el-tag>
+          </template>
           <el-table :data="dashboardStore.recentDispatches" size="small" empty-text="暂无调度记录">
             <el-table-column prop="order_no" label="单号" width="160" />
             <el-table-column prop="destination" label="目的地" />
@@ -124,8 +163,24 @@ let ecInstance = null
 
 const REFRESH_INTERVAL = 30 * 1000
 
-const statusText = computed(() => {
+const headerTagType = computed(() => {
+  if (dashboardStore.loading) return 'info'
+  if (dashboardStore.isDegraded) return 'danger'
+  if (dashboardStore.error) return 'danger'
+  if (dashboardStore.isDataStale) return 'warning'
+  return 'success'
+})
+
+const headerTagIcon = computed(() => {
+  if (dashboardStore.isDegraded) return Warning
+  if (dashboardStore.error) return Warning
+  if (dashboardStore.isDataStale) return Warning
+  return CircleCheck
+})
+
+const headerTagText = computed(() => {
   if (dashboardStore.loading) return '数据刷新中...'
+  if (dashboardStore.isDegraded) return '数据异常 · 展示数据可能已过期'
   if (dashboardStore.error) return '数据异常'
   if (dashboardStore.isDataStale) return '数据待更新'
   return '数据正常'
@@ -148,6 +203,12 @@ const displayStatCards = computed(() => {
   }
   return defaultStatCards
 })
+
+function resolveStatColor(item) {
+  if (!dashboardStore.stats) return '#909399'
+  if (dashboardStore.isDegraded) return '#b0b0b0'
+  return item.color
+}
 
 function fmtDate(d) {
   if (!d) return '-'
@@ -180,14 +241,19 @@ function statusType(s) {
 function initCharts() {
   if (!mileageChart.value || !expenseChart.value) return
 
+  const chartTextColor = dashboardStore.isDegraded ? '#b0b0b0' : undefined
+  const barColor = dashboardStore.isDegraded ? '#c8c8c8' : '#409eff'
+  const lineColor = dashboardStore.isDegraded ? '#c8c8c8' : '#67c23a'
+  const areaColor = dashboardStore.isDegraded ? 'rgba(200,200,200,0.1)' : 'rgba(103,194,58,0.2)'
+
   if (!mcInstance) {
     mcInstance = echarts.init(mileageChart.value)
   }
   mcInstance.setOption({
     tooltip: {},
-    xAxis: { type: 'category', data: dashboardStore.mileageTrend.map(i => i.date) },
-    yAxis: { type: 'value', name: '公里' },
-    series: [{ data: dashboardStore.mileageTrend.map(i => i.mileage), type: 'bar', itemStyle: { color: '#409eff' } }]
+    xAxis: { type: 'category', data: dashboardStore.mileageTrend.map(i => i.date), axisLabel: { color: chartTextColor } },
+    yAxis: { type: 'value', name: '公里', axisLabel: { color: chartTextColor }, nameTextStyle: { color: chartTextColor } },
+    series: [{ data: dashboardStore.mileageTrend.map(i => i.mileage), type: 'bar', itemStyle: { color: barColor } }]
   })
 
   if (!ecInstance) {
@@ -195,9 +261,9 @@ function initCharts() {
   }
   ecInstance.setOption({
     tooltip: {},
-    xAxis: { type: 'category', data: dashboardStore.expenseTrend.map(i => i.month) },
-    yAxis: { type: 'value', name: '元' },
-    series: [{ data: dashboardStore.expenseTrend.map(i => i.amount), type: 'line', smooth: true, areaStyle: { color: 'rgba(103,194,58,0.2)' }, itemStyle: { color: '#67c23a' } }]
+    xAxis: { type: 'category', data: dashboardStore.expenseTrend.map(i => i.month), axisLabel: { color: chartTextColor } },
+    yAxis: { type: 'value', name: '元', axisLabel: { color: chartTextColor }, nameTextStyle: { color: chartTextColor } },
+    series: [{ data: dashboardStore.expenseTrend.map(i => i.amount), type: 'line', smooth: true, areaStyle: { color: areaColor }, itemStyle: { color: lineColor } }]
   })
 }
 
@@ -210,6 +276,8 @@ async function fetchData(showMessage = false) {
       ElMessage.success('数据刷新成功')
     }
   } catch (err) {
+    await nextTick()
+    initCharts()
     if (showMessage) {
       ElMessage.error('数据刷新失败，请稍后重试')
     }
@@ -226,7 +294,7 @@ function handleResize() {
 }
 
 watch(
-  () => [dashboardStore.mileageTrend, dashboardStore.expenseTrend],
+  () => [dashboardStore.mileageTrend, dashboardStore.expenseTrend, dashboardStore.isDegraded],
   () => {
     if (dashboardStore.stats) {
       nextTick(() => initCharts())
@@ -265,6 +333,10 @@ onUnmounted(() => {
   position: relative;
 }
 
+.dashboard--degraded {
+  opacity: 1;
+}
+
 .dashboard-header {
   display: flex;
   justify-content: space-between;
@@ -296,16 +368,44 @@ onUnmounted(() => {
 .stat-card {
   text-align: center;
   transition: all 0.3s;
+  position: relative;
 }
 
-.stat-card-error {
-  background-color: #fafafa;
+.stat-card--degraded {
+  background-color: #fdf6ec;
+  border-color: #f5dab1;
+}
+
+.stat-card--error {
+  background-color: #fef0f0;
+  border-color: #fbc4c4;
+}
+
+.stat-card__badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: #e6a23c;
+  background: #fdf6ec;
+  border: 1px solid #f5dab1;
+  border-radius: 4px;
+  padding: 1px 6px;
+  line-height: 18px;
 }
 
 .stat-value {
   font-size: 24px;
   font-weight: 700;
-  transition: all 0.3s;
+  transition: color 0.3s;
+}
+
+.stat-value--degraded {
+  text-decoration: line-through;
+  text-decoration-color: #b0b0b0;
 }
 
 .stat-label {
@@ -314,10 +414,32 @@ onUnmounted(() => {
   margin-top: 6px;
 }
 
-.stat-error-tip {
-  font-size: 11px;
-  color: #f56c6c;
-  margin-top: 4px;
+.stat-label--degraded {
+  color: #b0b0b0;
+}
+
+.section-card--degraded {
+  border-color: #f5dab1;
+}
+
+.chart-wrapper {
+  position: relative;
+}
+
+.chart-degraded-overlay {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #e6a23c;
+  background: rgba(253, 246, 236, 0.9);
+  border: 1px solid #f5dab1;
+  border-radius: 4px;
+  padding: 2px 8px;
 }
 
 .mt-16 {
